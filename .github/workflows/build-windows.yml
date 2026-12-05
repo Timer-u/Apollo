@@ -86,7 +86,11 @@ jobs:
 
       - name: Build
         shell: msys2 {0}
-        run: ninja -C build
+        run: |
+          NODE_DIR="$(ls -d /c/hostedtoolcache/windows/node/*/x64 2>/dev/null | tail -1)"
+          if [ -n "$NODE_DIR" ]; then export PATH="$NODE_DIR:$PATH"; fi
+          node --version
+          ninja -C build
 
       - name: Package (NSIS)
         shell: msys2 {0}
