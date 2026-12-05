@@ -56,7 +56,24 @@ jobs:
 
       - name: Configure
         shell: msys2 {0}
-        run: cmake -B build -G Ninja -S . -DCMAKE_BUILD_TYPE=Release -DBOOST_USE_STATIC=ON
+        run: |
+          NPM_BIN=""
+          for c in npm npm.cmd; do
+            if command -v "$c" >/dev/null 2>&1; then NPM_BIN="$(command -v "$c")"; break; fi
+          done
+          if [ -z "$NPM_BIN" ]; then
+            NPM_BIN="$(ls -d /c/hostedtoolcache/windows/node/*/x64/npm.cmd 2>/dev/null | head -1)"
+          fi
+          if [ -z "$NPM_BIN" ]; then
+            echo "npm not found on PATH"; exit 1
+          fi
+          NPM_WIN="$(cygpath -m "$NPM_BIN")"
+          echo "using npm: $NPM_WIN"
+          node --version
+          cmake -B build -G Ninja -S . \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBOOST_USE_STATIC=ON \
+            -DNPM="$NPM_WIN"
 
       - name: Build
         shell: msys2 {0}
