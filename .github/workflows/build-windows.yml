@@ -17,15 +17,15 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Setup MSYS2
         uses: msys2/setup-msys2@v2
@@ -47,9 +47,16 @@ jobs:
             mingw-w64-ucrt-x86_64-toolchain
             mingw-w64-ucrt-x86_64-nlohmann_json
 
+      - name: Show tool versions
+        shell: msys2 {0}
+        run: |
+          pacman -Q mingw-w64-ucrt-x86_64-boost
+          cmake --version
+          gcc --version | head -1
+
       - name: Configure
         shell: msys2 {0}
-        run: cmake -B build -G Ninja -S . -DCMAKE_BUILD_TYPE=Release
+        run: cmake -B build -G Ninja -S . -DCMAKE_BUILD_TYPE=Release -DBOOST_USE_STATIC=ON
 
       - name: Build
         shell: msys2 {0}
@@ -62,11 +69,11 @@ jobs:
       - name: Collect artifacts
         shell: pwsh
         run: |
-          Get-ChildItem -Path build -Recurse -Include *.exe,*.dll,*.zip |
+          Get-ChildItem -Path build -Recurse -Include *.exe,*.zip |
             Select-Object FullName,Length | Format-Table -AutoSize
 
       - name: Upload installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: apollo-windows
           path: |
