@@ -15,6 +15,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 150
     env:
+      BRANCH: master
       BUILD_VERSION: v0.4.6
 
     steps:
