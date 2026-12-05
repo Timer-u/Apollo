@@ -671,6 +671,12 @@ std::wstring createVirtualDisplay(
 		return std::wstring();
 	}
 
+	// A freshly added monitor is attached but NOT part of the desktop until a topology is applied.
+	// GetAddedDisplayName only looks at QDC_ONLY_ACTIVE_PATHS, so without this the lookup can never
+	// succeed and the session silently falls back to the physical display. Extending the desktop is
+	// exactly what makes the new monitor active.
+	SetDisplayConfig(0, nullptr, 0, nullptr, SDC_TOPOLOGY_EXTEND | SDC_APPLY);
+
 	uint32_t retryInterval = 20;
 	uint32_t waited = 0;
 	wchar_t deviceName[CCHDEVICENAME]{};
