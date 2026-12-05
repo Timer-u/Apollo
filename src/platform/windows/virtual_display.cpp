@@ -672,14 +672,16 @@ std::wstring createVirtualDisplay(
 	}
 
 	uint32_t retryInterval = 20;
+	uint32_t waited = 0;
 	wchar_t deviceName[CCHDEVICENAME]{};
 	while (!GetAddedDisplayName(output, deviceName)) {
 		Sleep(retryInterval);
-		if (retryInterval > 320) {
+		waited += retryInterval;
+		if (waited >= 8000) {
 			printf("[SUDOVDA] Cannot get name for newly added virtual display!\n");
 			return std::wstring();
 		}
-		retryInterval *= 2;
+		retryInterval = retryInterval >= 500 ? 500 : retryInterval * 2;
 	}
 
 	wprintf(L"[SUDOVDA] Virtual display added successfully: %ls\n", deviceName);

@@ -32,6 +32,12 @@ if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.30")
 endif()
 find_package(Boost CONFIG ${BOOST_VERSION} EXACT COMPONENTS ${BOOST_COMPONENTS})
 if(NOT Boost_FOUND)
+    # Distro packages usually ship a newer Boost than the pinned version (MSYS2 UCRT64 is on 1.92).
+    # Accept any system version instead of building Boost from source: the 1.89.0 source build is
+    # broken on Windows/MSYS2 and fails in libs/locale with a source_group prefix error.
+    find_package(Boost CONFIG COMPONENTS ${BOOST_COMPONENTS})
+endif()
+if(NOT Boost_FOUND)
     message(STATUS "Boost v${BOOST_VERSION} package not found in the system. Falling back to FetchContent.")
     include(FetchContent)
 

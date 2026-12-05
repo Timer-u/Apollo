@@ -224,19 +224,41 @@ static const bool GetAddedDisplayName(const VIRTUAL_DISPLAY_ADD_OUT& addedDispla
 	if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &pathCount, paths.data(), &modeCount, modes.data(), nullptr))
 		return 0;
 
-	auto path = std::find_if(paths.begin(), paths.end(), [&addedDisplay](DISPLAYCONFIG_PATH_INFO _path) {
-		return _path.targetInfo.id == addedDisplay.TargetId;
-	});
+	// The driver returns a target id at IOCTL time, but Windows may renumber target ids
+	// when it re-enumerates the newly attached monitor. Match on the driver's adapter first
+	// and only use the target id as a tie-breaker, otherwise the lookup fails forever.
+	auto same_adapter = [&addedDisplay](const DISPLAYCONFIG_PATH_INFO& _path) {
+		return _path.sourceInfo.adapterId.HighPart == addedDisplay.AdapterLuid.HighPart &&
+		       _path.sourceInfo.adapterId.LowPart == addedDisplay.AdapterLuid.LowPart;
+	};
 
-	if (path == paths.end()) {
+	const DISPLAYCONFIG_PATH_INFO* matched = nullptr;
+
+	for (const auto& _path : paths) {
+		if (same_adapter(_path) && _path.targetInfo.id == addedDisplay.TargetId) {
+			matched = &_path;
+			break;
+		}
+	}
+
+	if (!matched) {
+		for (const auto& _path : paths) {
+			if (same_adapter(_path)) {
+				matched = &_path;
+				break;
+			}
+		}
+	}
+
+	if (!matched) {
 		return false;
 	}
 
 	DISPLAYCONFIG_SOURCE_DEVICE_NAME sourceName = {};
 	sourceName.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
 	sourceName.header.size = sizeof(DISPLAYCONFIG_SOURCE_DEVICE_NAME);
-	sourceName.header.adapterId = addedDisplay.AdapterLuid;
-	sourceName.header.id = path->sourceInfo.id;
+	sourceName.header.adapterId = matched->sourceInfo.adapterId;
+	sourceName.header.id = matched->sourceInfo.id;
 	if (DisplayConfigGetDeviceInfo((DISPLAYCONFIG_DEVICE_INFO_HEADER*)&sourceName)) {
 		return false;
 	}

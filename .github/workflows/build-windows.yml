@@ -1,0 +1,103 @@
+name: build-windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/v046
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-boost
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-cppwinrt
+            mingw-w64-ucrt-x86_64-curl-winssl
+            mingw-w64-ucrt-x86_64-MinHook
+            mingw-w64-ucrt-x86_64-miniupnpc
+            mingw-w64-ucrt-x86_64-nsis
+            mingw-w64-ucrt-x86_64-onevpl
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-opus
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-nlohmann_json
+
+      - name: Show tool versions
+        shell: msys2 {0}
+        run: |
+          pacman -Q mingw-w64-ucrt-x86_64-boost mingw-w64-ucrt-x86_64-openssl
+          cmake --version
+          gcc --version | head -1
+
+      - name: Configure
+        shell: msys2 {0}
+        run: |
+          NPM_BIN=""
+          for c in npm npm.cmd; do
+            if command -v "$c" >/dev/null 2>&1; then NPM_BIN="$(command -v "$c")"; break; fi
+          done
+          if [ -z "$NPM_BIN" ]; then
+            NPM_BIN="$(ls -d /c/hostedtoolcache/windows/node/*/x64/npm.cmd 2>/dev/null | tail -1)"
+          fi
+          if [ -z "$NPM_BIN" ]; then
+            echo "npm not found on PATH"; exit 1
+          fi
+          NODE_DIR="$(dirname "$NPM_BIN")"
+          export PATH="$NODE_DIR:$PATH"
+          echo "using npm: $NPM_BIN"
+          node --version
+          NPM_WIN="$(cygpath -m "$NPM_BIN")"
+          cmake -B build -G Ninja -S . \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBOOST_USE_STATIC=ON \
+            -DNPM="$NPM_WIN"
+
+      - name: Build
+        shell: msys2 {0}
+        run: ninja -C build
+
+      - name: Package (NSIS)
+        shell: msys2 {0}
+        run: cpack -G NSIS --config ./build/CPackConfig.cmake
+
+      - name: Collect artifacts
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path build -Recurse -Include *.exe,*.zip |
+            Select-Object FullName,Length | Format-Table -AutoSize
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: apollo-windows
+          path: |
+            build/cpack/*
+            build/sunshine.exe
+            build/*.exe
+          if-no-files-found: warn
+          retention-days: 14
