@@ -1,0 +1,77 @@
+name: build-windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/virtual-display-id
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-boost
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-cppwinrt
+            mingw-w64-ucrt-x86_64-curl-winssl
+            mingw-w64-ucrt-x86_64-MinHook
+            mingw-w64-ucrt-x86_64-miniupnpc
+            mingw-w64-ucrt-x86_64-nsis
+            mingw-w64-ucrt-x86_64-onevpl
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-opus
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-nlohmann_json
+
+      - name: Configure
+        shell: msys2 {0}
+        run: cmake -B build -G Ninja -S . -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        shell: msys2 {0}
+        run: ninja -C build
+
+      - name: Package (NSIS)
+        shell: msys2 {0}
+        run: cpack -G NSIS --config ./build/CPackConfig.cmake
+
+      - name: Collect artifacts
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path build -Recurse -Include *.exe,*.dll,*.zip |
+            Select-Object FullName,Length | Format-Table -AutoSize
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: apollo-windows
+          path: |
+            build/cpack/*
+            build/sunshine.exe
+            build/*.exe
+          if-no-files-found: warn
+          retention-days: 14
